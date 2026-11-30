@@ -5,7 +5,7 @@ ARG BUILDPLATFORM=linux/amd64
 # COMMIT must be a full commit SHA (checked after the checkout).
 ARG SOURCE=https://github.com/StefanVanDyck/pipelines.git
 # Branch fix-image-load
-ARG COMMIT=35cad270072c95ce132c78aaf724a3f0894ebb9a
+ARG COMMIT=b8c6858b93d0a541842cbaaa85ce28d78427fca2
 # pipelines-parent version at COMMIT (root pom.xml), used for the labels (checked in the builder)
 ARG APP_VERSION=3.2.14-SNAPSHOT
 
