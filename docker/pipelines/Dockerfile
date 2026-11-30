@@ -4,8 +4,8 @@ ARG BUILDPLATFORM=linux/amd64
 # What is built: one source of truth, used for the checkout AND the labels of the final image.
 # COMMIT must be a full commit SHA (checked after the checkout).
 ARG SOURCE=https://github.com/StefanVanDyck/pipelines.git
-# Branch cache-jars
-ARG COMMIT=60258f4e71753a3a0311da707347292b10939ea3
+# Branch fix-image-load
+ARG COMMIT=35cad270072c95ce132c78aaf724a3f0894ebb9a
 # pipelines-parent version at COMMIT (root pom.xml), used for the labels (checked in the builder)
 ARG APP_VERSION=3.2.14-SNAPSHOT
 
