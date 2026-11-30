@@ -37,7 +37,7 @@ locals {
     dynamodb_table_name                          = aws_dynamodb_table.biodiversiteitsportaal_pipelines.name
     dataresource_size_threshold                  = 20000000
     pipelines_version                            = var.docker_version
-    master_ec2_instance_type                     = "r6g.2xlarge"
+    master_ec2_instance_type                     = "r6g.xlarge"
     worker_ec2_instance_type                     = data.aws_ec2_instance_type.worker_node_type.instance_type
     worker_ec2_number_of_instance_cores          = data.aws_ec2_instance_type.worker_node_type.default_cores
     worker_max_spot_price                        = 0.15
@@ -68,7 +68,7 @@ locals {
     state_machine_solr_arn            = aws_sfn_state_machine.solr.arn
     concurrency_lock_check_interval_s = 10
     concurrency_lock_timeout_ms       = 24 * 3600 * 1000
-    emr_step_concurrency_limit        = 20
+    emr_step_concurrency_limit        = 12
     sqs_lock_queues                   = { for name, queue in aws_sqs_queue.lock-queues : name => queue.url }
     max_download_concurrency          = 20
     max_index_concurrency             = 10

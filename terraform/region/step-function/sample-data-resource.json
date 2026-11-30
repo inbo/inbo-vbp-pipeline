@@ -61,6 +61,7 @@
               "{% '/opt/inbo/pipelines/pipelines-' & $config.pipelines_version & '.jar' %}",
               "{% '--datasetId=' & $dataResourceId %}",
               "--config=/opt/inbo/pipelines/config/la-pipelines.yaml",
+              "--storageLevel=MEMORY_AND_DISK",
               "--awsRegion=eu-west-1",
               "{% '--forceSamplingAllLayers=' & $states.context.Execution.Input.forceSample %}",
               "{% '--fsPath=s3://' & $config.s3_bucket_name_pipeline & '/data'%}"
