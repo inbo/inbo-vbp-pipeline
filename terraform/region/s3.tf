@@ -18,6 +18,23 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "pipelines" {
   }
 }
 
+# Abort multipart uploads that were never completed or aborted, e.g. when a Beam
+# copy/write fails half-way. Their parts are invisible in listings but are billed.
+resource "aws_s3_bucket_lifecycle_configuration" "pipelines" {
+  bucket = aws_s3_bucket.pipelines.id
+
+  rule {
+    id     = "Abort incomplete multipart uploads after 48 hours"
+    status = "Enabled"
+
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 2
+    }
+  }
+}
+
 resource "aws_s3_bucket_public_access_block" "biodiversiteitsportaal_downloads" {
   bucket = aws_s3_bucket.pipelines.id
 
