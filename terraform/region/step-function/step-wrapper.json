@@ -93,7 +93,8 @@
                 {
                   "ErrorEquals": [
                     "DynamoDb.TransactionCanceledException",
-                    "DynamoDb.ThrottlingException"
+                    "DynamoDb.ThrottlingException",
+                    "DynamoDb.InternalServerErrorException"
                   ],
                   "BackoffRate": 2,
                   "IntervalSeconds": 1,
@@ -229,7 +230,8 @@
                 {
                   "ErrorEquals": [
                     "DynamoDb.TransactionCanceledException",
-                    "DynamoDb.ThrottlingException"
+                    "DynamoDb.ThrottlingException",
+                    "DynamoDb.InternalServerErrorException"
                   ],
                   "BackoffRate": 2,
                   "IntervalSeconds": 1,
@@ -296,7 +298,12 @@
               },
               "Retry": [
                 {
-                  "ErrorEquals": ["DynamoDb.ThrottlingException"],
+                  "ErrorEquals": [
+                    "DynamoDb.ThrottlingException",
+                    "DynamoDb.InternalServerErrorException",
+                    "DynamoDB.ThrottlingException",
+                    "DynamoDB.InternalServerErrorException"
+                  ],
                   "BackoffRate": 2,
                   "IntervalSeconds": 1,
                   "JitterStrategy": "FULL",
@@ -456,13 +463,21 @@
         {
           "ErrorEquals": [
             "DynamoDb.TransactionCanceledException",
-            "DynamoDb.ThrottlingException"
+            "DynamoDb.ThrottlingException",
+            "DynamoDb.InternalServerErrorException"
           ],
           "BackoffRate": 2,
           "IntervalSeconds": 1,
           "MaxAttempts": 5,
           "JitterStrategy": "FULL",
           "MaxDelaySeconds": 10
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "Should send Unlock",
+          "Output": "{% $exists($states.input.Error) ? $states.input : {'Error': $states.errorOutput.Error, 'Cause': 'Updating state and cleaning up locks failed: ' & $states.errorOutput.Cause} %}"
         }
       ]
     },
@@ -483,6 +498,16 @@
         "QueueUrl": "{% $lookup($config.sqs_lock_queues, $lowercase($states.context.Execution.Input.stepName)) %}",
         "MessageBody": {}
       },
+      "Retry": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "BackoffRate": 2,
+          "IntervalSeconds": 1,
+          "MaxAttempts": 5,
+          "JitterStrategy": "FULL",
+          "MaxDelaySeconds": 10
+        }
+      ],
       "Next": "Step Result?",
       "Output": "{% $states.input %}"
     },

@@ -1,16 +1,10 @@
 {
   "Comment": "Starts an EMR cluster, processes data resources in parallel, and terminates the cluster",
-  "StartAt": "Can Skip?",
+  "StartAt": "Init",
   "States": {
-    "Can Skip?": {
-      "Type": "Choice",
-      "Choices": [
-        {
-          "Next": "Do Nothing",
-          "Condition": "{% $not($states.context.Execution.Input.forceIndex or false) and $toMillis($states.context.Execution.Input.dataResourceProcessingState.IndexedAt.S) >$toMillis($states.context.Execution.Input.dataResourceProcessingState.DownloadedAt.S) and ($merge($each($states.context.Execution.Input.dataResourceProcessingState.SpeciesLists.M, function($v,$k){{$k: $v.S}})) = $states.input.speciesLists) or false %}"
-        }
-      ],
-      "Default": "Big or Small?",
+    "Init": {
+      "Type": "Pass",
+      "Next": "Check Existing Index Record",
       "Assign": {
         "config": "{% $states.context.Execution.Input.config %}",
         "dataResourceId": "{% $states.input.dataResource.uid %}",
@@ -18,6 +12,40 @@
         "rootPipelineName": "{% $exists($states.context.Execution.Input.rootPipelineName) ? $states.context.Execution.Input.rootPipelineName : $states.context.Execution.Name %}",
         "speciesLists": "{% $states.input.speciesLists %}"
       }
+    },
+    "Check Existing Index Record": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:s3:listObjectsV2",
+      "Arguments": {
+        "Bucket": "{% $config.s3_bucket_name_pipeline %}",
+        "Prefix": "{% 'data/pipelines-all-datasets/index-record/' & $dataResourceId & '/' %}",
+        "MaxKeys": 1
+      },
+      "Assign": {
+        "hasIndexRecord": "{% $states.result.KeyCount > 0 %}"
+      },
+      "Output": "{% $states.input %}",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "Can Skip?",
+          "Assign": {
+            "hasIndexRecord": false
+          },
+          "Output": "{% $states.input %}"
+        }
+      ],
+      "Next": "Can Skip?"
+    },
+    "Can Skip?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Next": "Do Nothing",
+          "Condition": "{% $not($states.context.Execution.Input.forceIndex or false) and $hasIndexRecord and $toMillis($states.context.Execution.Input.dataResourceProcessingState.IndexedAt.S) >$toMillis($states.context.Execution.Input.dataResourceProcessingState.DownloadedAt.S) and ($merge($each($states.context.Execution.Input.dataResourceProcessingState.SpeciesLists.M, function($v,$k){{$k: $v.S}})) = $states.input.speciesLists) or false %}"
+        }
+      ],
+      "Default": "Big or Small?"
     },
     "Do Nothing": {
       "Type": "Pass",
@@ -52,7 +80,7 @@
           ]
         }
       },
-      "Next": "Update Indexed Timestamp"
+      "Next": "Verify Index Record Written"
     },
     "Get or create EMR Cluster": {
       "Type": "Task",
@@ -257,7 +285,51 @@
           }
         }
       },
-      "Next": "Update Indexed Timestamp"
+      "Next": "Verify Index Record Written"
+    },
+    "Verify Index Record Written": {
+      "Type": "Task",
+      "Comment": "The index pipelines exit 0 without writing an index-record when UUID validation fails (e.g. empty or duplicate unique keys). Fail here instead of recording the data resource as indexed.",
+      "Resource": "arn:aws:states:::aws-sdk:s3:listObjectsV2",
+      "Arguments": {
+        "Bucket": "{% $config.s3_bucket_name_pipeline %}",
+        "Prefix": "{% 'data/pipelines-all-datasets/index-record/' & $dataResourceId & '/' %}",
+        "MaxKeys": 1
+      },
+      "Output": "{% $states.result.KeyCount %}",
+      "Next": "Index Record Written?"
+    },
+    "Index Record Written?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Next": "Update Indexed Timestamp",
+          "Condition": "{% $states.input > 0 %}"
+        }
+      ],
+      "Default": "Get Validation Report"
+    },
+    "Get Validation Report": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:s3:getObject",
+      "Arguments": {
+        "Bucket": "{% $config.s3_bucket_name_pipeline %}",
+        "Key": "{% 'data/pipelines-data/' & $dataResourceId & '/0/validation-report.yaml' %}"
+      },
+      "Output": "{% $states.result.Body %}",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "Index Record Missing",
+          "Output": "not available"
+        }
+      ],
+      "Next": "Index Record Missing"
+    },
+    "Index Record Missing": {
+      "Type": "Fail",
+      "Error": "IndexRecordMissing",
+      "Cause": "{% 'No index-record was written for ' & $dataResourceId & ', most likely because UUID validation failed (check termsForUniqueKey in the collectory). Validation report: ' & $string($states.input) %}"
     },
     "Update Indexed Timestamp": {
       "Type": "Task",
