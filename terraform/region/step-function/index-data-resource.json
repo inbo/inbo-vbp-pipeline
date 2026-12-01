@@ -74,6 +74,10 @@
         "ContainerOverrides": {
           "Environment": [
             {
+              "Name": "GBIF_DOWNLOAD",
+              "Value": "{% $string($states.context.Execution.Input.dataResource.gbifDataset = true) %}"
+            },
+            {
               "Name": "DATA_RESOURCE_ID",
               "Value": "{% $dataResourceId %}"
             }
@@ -120,7 +124,7 @@
               "--storageLevel=MEMORY_AND_DISK",
               "--awsRegion=eu-west-1",
               "{% '--fsPath=s3://' & $config.s3_bucket_name_pipeline & '/data'%}",
-              "--matchOnTaxonId=false"
+              "{% '--matchOnTaxonId=' & $string($states.context.Execution.Input.dataResource.gbifDataset = true) %}"
             ]
           }
         }

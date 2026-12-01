@@ -229,6 +229,10 @@
         "ContainerOverrides": {
           "Environment": [
             {
+              "Name": "GBIF_DOWNLOAD",
+              "Value": "{% $string($states.context.Execution.Input.dataResource.gbifDataset = true) %}"
+            },
+            {
               "Name": "DATA_RESOURCE_ID",
               "Value": "{% $dataResourceId %}"
             },

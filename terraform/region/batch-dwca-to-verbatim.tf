@@ -42,7 +42,7 @@ resource "aws_batch_job_definition" "dwca_to_verbatim" {
 
       $(aws configure export-credentials | yq -r '"export AWS_ACCESS_KEY_ID=" + .AccessKeyId + "\nexport AWS_SECRET_ACCESS_KEY="  + .SecretAccessKey + "\nexport AWS_SESSION_TOKEN=" + .SessionToken')
 
-      ./la-pipelines dwca-avro $${DATA_RESOURCE_ID} --config /tmp/config/la-pipelines.yaml --extra-args=awsRegion=eu-west-1,bundleSize=${local.bundle_size}
+      ./la-pipelines dwca-avro $${DATA_RESOURCE_ID} --config /tmp/config/la-pipelines.yaml --extra-args=awsRegion=eu-west-1,bundleSize=${local.bundle_size},gbifDownload=$${GBIF_DOWNLOAD:-false}
  EOT
     ]
     image      = "${var.ecr_repo}/${var.resource_prefix}pipelines:${var.docker_version}"
