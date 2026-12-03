@@ -106,6 +106,44 @@ variable "oauth" {
 # to the portal, so the portal WAF can whitelist pipeline step-function
 # invocations (ChallengeBots rule). Both must be set together or left null.
 # Values come from the portal's bridge_header_key Secrets Manager secret.
+# Automatic GBIF update (see schedule.tf). Start with DISABLED and enable it in dev only after a manual test.
+variable "gbif_update_schedule_state" {
+  type    = string
+  default = "DISABLED"
+
+  validation {
+    condition     = contains(["ENABLED", "DISABLED"], var.gbif_update_schedule_state)
+    error_message = "gbif_update_schedule_state must be ENABLED or DISABLED."
+  }
+}
+
+variable "gbif_update_schedule_expression" {
+  type    = string
+  default = "cron(0 2 ? * SAT *)"
+}
+
+variable "gbif_update_schedule_timezone" {
+  type    = string
+  default = "Europe/Brussels"
+}
+
+# Which GBIF datasets the scheduled run checks: "all", "orphans", or "provider" (with providerUid).
+variable "gbif_update_scope" {
+  type    = string
+  default = "all"
+}
+
+variable "gbif_update_provider_uid" {
+  type    = string
+  default = ""
+}
+
+# The Solr index the pipeline writes to. Must be set, for example to the active index name in dev.
+variable "gbif_update_solr_collection" {
+  type    = string
+  default = ""
+}
+
 variable "bridge_header_name" {
   type      = string
   default   = null

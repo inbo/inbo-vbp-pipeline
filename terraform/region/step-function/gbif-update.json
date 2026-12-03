@@ -1,0 +1,187 @@
+{
+  "Comment": "Asks the collectory to sync the GBIF datasets that GBIF republished, waits for the sync, then runs the pipeline only for the datasets that were updated.",
+  "QueryLanguage": "JSONata",
+  "StartAt": "Get State-machine Config",
+  "States": {
+    "Get State-machine Config": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:ssm:getParameter",
+      "Arguments": {
+        "Name": "${config_parameter_name}"
+      },
+      "Assign": {
+        "config": "{% $parse($states.result.Parameter.Value) %}"
+      },
+      "Output": "{% $states.context.Execution.Input %}",
+      "Next": "Check Solr Collection Given"
+    },
+    "Check Solr Collection Given": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $exists($states.context.Execution.Input.solrCollection) and $states.context.Execution.Input.solrCollection != '' %}",
+          "Next": "Start GBIF Sync"
+        }
+      ],
+      "Default": "Missing Solr Collection"
+    },
+    "Missing Solr Collection": {
+      "Type": "Fail",
+      "Error": "MissingSolrCollection",
+      "Cause": "The input must contain solrCollection: the Solr index the pipeline writes to."
+    },
+    "Start GBIF Sync": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::http:invoke",
+      "Arguments": {
+        "ApiEndpoint": "{% $config.collectory_base_url & '/ws/gbif/sync' %}",
+        "Method": "POST",
+        "Authentication": {
+          "ConnectionArn": "{% $config.portal_authenticated_connection_arn %}"
+        },
+        "RequestBody": {
+          "scope": "{% $states.context.Execution.Input.scope %}",
+          "uids": "{% $states.context.Execution.Input.uids %}",
+          "providerUid": "{% $states.context.Execution.Input.providerUid %}"
+        }
+      },
+      "Assign": {
+        "loadGuid": "{% $states.result.ResponseBody.loadGuid %}"
+      },
+      "Output": "{% $states.context.Execution.Input %}",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Http.StatusCode.409"],
+          "Comment": "The collectory is already running a GBIF sync. We do not start a second one.",
+          "Next": "Sync Already Running"
+        }
+      ],
+      "Next": "Wait for GBIF Sync"
+    },
+    "Sync Already Running": {
+      "Type": "Succeed",
+      "Comment": "Nothing to do: another sync is still running."
+    },
+    "Wait for GBIF Sync": {
+      "Type": "Wait",
+      "Seconds": 300,
+      "Next": "Get GBIF Sync Status"
+    },
+    "Get GBIF Sync Status": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::http:invoke",
+      "Arguments": {
+        "ApiEndpoint": "{% $config.collectory_base_url & '/ws/gbif/syncStatus' %}",
+        "Method": "GET",
+        "Authentication": {
+          "ConnectionArn": "{% $config.portal_authenticated_connection_arn %}"
+        },
+        "QueryParameters": {
+          "loadGuid": "{% $loadGuid %}",
+          "format": "json"
+        }
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "BackoffRate": 2,
+          "IntervalSeconds": 5,
+          "MaxAttempts": 3,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Assign": {
+        "syncStatus": "{% $states.result.ResponseBody %}"
+      },
+      "Output": "{% $states.context.Execution.Input %}",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Http.StatusCode.404"],
+          "Comment": "The collectory no longer knows this run, usually because it restarted during the sync.",
+          "Next": "Sync Run Lost"
+        }
+      ],
+      "Next": "Sync Finished?"
+    },
+    "Sync Run Lost": {
+      "Type": "Fail",
+      "Error": "GbifSyncRunLost",
+      "Cause": "The collectory does not know the GBIF sync run anymore. Check the collectory logs for a restart."
+    },
+    "Sync Finished?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $syncStatus.status = 'COMPLETED' %}",
+          "Next": "Collect Updated Resources"
+        }
+      ],
+      "Default": "Wait for GBIF Sync"
+    },
+    "Collect Updated Resources": {
+      "Type": "Pass",
+      "Assign": {
+        "updatedUids": "{% [$filter($keys($syncStatus.results), function($v) { $lookup($syncStatus.results, $v).status = 'UPDATED' })] %}",
+        "failedUids": "{% [$filter($keys($syncStatus.results), function($v) { $lookup($syncStatus.results, $v).status = 'FAILED' })] %}"
+      },
+      "Output": "{% $states.context.Execution.Input %}",
+      "Next": "Any Resource Updated?"
+    },
+    "Any Resource Updated?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $count($updatedUids) > 0 %}",
+          "Next": "Start Pipeline for Updated Resources"
+        }
+      ],
+      "Default": "Report Result"
+    },
+    "Start Pipeline for Updated Resources": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::states:startExecution.sync:2",
+      "Arguments": {
+        "StateMachineArn": "{% $config.state_machine_pipeline_arn %}",
+        "Input": {
+          "dataResources": "{% $updatedUids %}",
+          "solrCollection": "{% $states.context.Execution.Input.solrCollection %}",
+          "forceDownload": false,
+          "forceIndex": false,
+          "forceSample": false,
+          "forceSolr": false,
+          "switchIndex": false
+        }
+      },
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "Pipeline Run Failed"
+        }
+      ],
+      "Next": "Report Result"
+    },
+    "Pipeline Run Failed": {
+      "Type": "Fail",
+      "Error": "PipelineRunFailed",
+      "Cause": "The pipeline did not finish for all updated resources. Open the pipeline execution for details."
+    },
+    "Report Result": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $count($failedUids) > 0 %}",
+          "Next": "Some GBIF Resources Failed"
+        }
+      ],
+      "Default": "Done"
+    },
+    "Some GBIF Resources Failed": {
+      "Type": "Fail",
+      "Error": "SomeGbifResourcesFailed",
+      "Cause": "{% 'The GBIF sync failed for: ' & $join($failedUids, ', ') %}"
+    },
+    "Done": {
+      "Type": "Succeed"
+    }
+  }
+}
