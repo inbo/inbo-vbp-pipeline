@@ -77,6 +77,14 @@ locals {
     spark_log_level                   = "INFO"
     spark_default_parallelism         = 60
     solr_zk_host                      = var.solr.zk_host
+    # One executor "unit" is 2 cores with 10g heap + 2g overhead. Whole units always pack:
+    # 4 x 12288 MB fits the 54272 MB YARN has on an r8g.2xlarge worker.
+    executor_unit_memory_gb          = 10
+    executor_unit_memory_overhead_gb = 2
+    # Interpret gets one unit per started GB of archive (FileSize), up to a whole worker. Executors
+    # keep 2 cores, so a bigger executor means more heap per task, which is what large datasets need.
+    interpret_bytes_per_executor_unit = 1000000000
+    interpret_max_executor_units      = 4
   })
 }
 

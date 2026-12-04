@@ -98,7 +98,8 @@
         }
       },
       "Assign": {
-        "clusterId": "{% $states.result.Output.clusterId %}"
+        "clusterId": "{% $states.result.Output.clusterId %}",
+        "interpretExecutorUnits": "{% $min([$config.interpret_max_executor_units, $max([1, $ceil($number($states.context.Execution.Input.dataResourceProcessingState.FileSize.N) / $config.interpret_bytes_per_executor_unit)])]) %}"
       },
       "Next": "Interpret"
     },
@@ -116,6 +117,12 @@
               "spark-submit",
               "--deploy-mode",
               "client",
+              "--conf",
+              "spark.executor.cores=2",
+              "--conf",
+              "{% 'spark.executor.memory=' & $string($interpretExecutorUnits * $config.executor_unit_memory_gb) & 'g' %}",
+              "--conf",
+              "{% 'spark.executor.memoryOverhead=' & $string($interpretExecutorUnits * $config.executor_unit_memory_overhead_gb) & 'g' %}",
               "--class",
               "au.org.ala.pipelines.beam.ALAVerbatimToInterpretedPipeline",
               "{% '/opt/inbo/pipelines/pipelines-' & $config.pipelines_version & '.jar' %}",

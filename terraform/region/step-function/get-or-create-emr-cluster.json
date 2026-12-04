@@ -168,8 +168,8 @@
               "spark.dynamicAllocation.maxExecutors": "{% $string($config.min_number_of_core_workers * 4) %}",
               "spark.dynamicAllocation.executorIdleTimeout": "60s",
               "spark.executor.cores": "2",
-              "spark.executor.memory": "10g",
-              "spark.executor.memoryOverhead": "2g",
+              "spark.executor.memory": "{% $string($config.executor_unit_memory_gb) & 'g' %}",
+              "spark.executor.memoryOverhead": "{% $string($config.executor_unit_memory_overhead_gb) & 'g' %}",
               "spark.driver.memory": "1g",
               "spark.sql.adaptive.enabled": "true"
             }

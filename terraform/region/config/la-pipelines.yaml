@@ -13,10 +13,13 @@ alaNameMatch:
     initialIntervalMillis: 1000
 collectory:
   wsUrl: http://collectory.vbp.internal:8080/collectory/ws/
-  timeoutSec: 5
+  # The first calls from a fresh EMR cluster often time out while things warm up.
+  # Waits between attempts: 2s, 4s, 8s, 16s, then 30s (capped in code), each +/-50% jitter.
+  timeoutSec: 30
   retryConfig:
-    maxAttempts: 5
-    initialIntervalMillis: 1000
+    maxAttempts: 10
+    initialIntervalMillis: 2000
+    multiplier: 2.0
   httpHeaders:
     Authorization: ${APIKEY}
     apiKey: ${APIKEY}
