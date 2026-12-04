@@ -5,7 +5,7 @@ ARG BUILDPLATFORM=linux/amd64
 # COMMIT must be a full commit SHA (checked after the checkout).
 ARG SOURCE=https://github.com/inbo/vbp-gbif-pipelines.git
 # Branch fix-image-load
-ARG COMMIT=a068507e9a4d9b4aebe2395f9438a100837151f4
+ARG COMMIT=41cc3fb6c57ce317ea8751f83066833d1606c891
 # pipelines-parent version at COMMIT (root pom.xml), used for the labels (checked in the builder)
 ARG APP_VERSION=3.2.14-SNAPSHOT
 
