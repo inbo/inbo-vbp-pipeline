@@ -81,10 +81,11 @@ locals {
     # 4 x 12288 MB fits the 54272 MB YARN has on an r8g.2xlarge worker.
     executor_unit_memory_gb          = 10
     executor_unit_memory_overhead_gb = 2
-    # Interpret gets one unit per started GB of archive (FileSize), up to a whole worker. Executors
-    # keep 2 cores, so a bigger executor means more heap per task, which is what large datasets need.
-    interpret_bytes_per_executor_unit = 1000000000
-    interpret_max_executor_units      = 4
+    # Interpret, validate, UUID and index get one unit per started GB of archive (FileSize), up to a
+    # whole worker. Executors keep 2 cores, so a bigger executor means more heap per task, which is
+    # what large datasets need.
+    bytes_per_executor_unit = 1000000000
+    max_executor_units      = 4
   })
 }
 
