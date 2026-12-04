@@ -51,11 +51,16 @@ resource "aws_batch_job_definition" "la_pipelines" {
       ./la-pipelines validate   --$${COMPUTE_ENVIRONMENT} $${DATA_RESOURCE_ID} --config /tmp/config/la-pipelines.yaml --extra-args=awsRegion=eu-west-1
       ./la-pipelines uuid       --$${COMPUTE_ENVIRONMENT} $${DATA_RESOURCE_ID} --config /tmp/config/la-pipelines.yaml --extra-args=awsRegion=eu-west-1
 
-      MULTI_MEDIA_RECORDS=$(aws s3 cp s3://inbo-vbp-dev-pipelines/data/pipelines-data/$${DATA_RESOURCE_ID}/0/interpretation-metrics.yml - | grep multimediaRecordsCountAttempted | awk '{ print $2}' || echo '0')
+      # Interpret always writes this file: failing to read it (403, missing) must fail the job (set -e),
+      # only a missing multimediaRecordsCountAttempted line means there is no multimedia.
+      INTERPRETATION_METRICS=$(aws s3 cp s3://${aws_s3_bucket.pipelines.bucket}/data/pipelines-data/$${DATA_RESOURCE_ID}/0/interpretation-metrics.yml -)
+      MULTI_MEDIA_RECORDS=$(echo "$${INTERPRETATION_METRICS}" | sed -nE 's/.*multimediaRecordsCountAttempted: ([0-9]+).*/\1/p' | head -n 1)
+      MULTI_MEDIA_RECORDS=$${MULTI_MEDIA_RECORDS:-0}
       if [ $${MULTI_MEDIA_RECORDS} -gt 0 ]; then
         echo "Detected Multimedia Records $${MULTI_MEDIA_RECORDS}"
-        ./la-pipelines image-sync --$${COMPUTE_ENVIRONMENT} $${DATA_RESOURCE_ID} --config /tmp/config/la-pipelines.yaml --extra-args=awsRegion=eu-west-1
+        # Load first: it uploads media missing from the image-service, sync then links image-service ids to the records.
         ./la-pipelines image-load --$${COMPUTE_ENVIRONMENT} $${DATA_RESOURCE_ID} --config /tmp/config/la-pipelines.yaml --extra-args=awsRegion=eu-west-1
+        ./la-pipelines image-sync --$${COMPUTE_ENVIRONMENT} $${DATA_RESOURCE_ID} --config /tmp/config/la-pipelines.yaml --extra-args=awsRegion=eu-west-1
       fi
 
       ./la-pipelines index      --$${COMPUTE_ENVIRONMENT} $${DATA_RESOURCE_ID} --config /tmp/config/la-pipelines.yaml --extra-args=awsRegion=eu-west-1
