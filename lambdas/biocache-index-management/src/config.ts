@@ -18,6 +18,9 @@ export default {
   solrBiocacheMaxShardsPerNode: parseInt(
     process.env.SOLR_BIOCACHE_MAX_SHARDS_PER_NODE || "1",
   ),
+  // Unset keeps the configset default (30s); "-1" disables soft commits
+  solrBiocacheAutoSoftCommitMaxTime:
+    process.env.SOLR_BIOCACHE_AUTO_SOFT_COMMIT_MAX_TIME,
   collectoryBaseUrl:
     process.env.COLLECTORY_BASE_URL || RequiredVar("COLLECTORY_BASE_URL"),
   awsBaseUrl: process.env.AWS_BASE_URL,

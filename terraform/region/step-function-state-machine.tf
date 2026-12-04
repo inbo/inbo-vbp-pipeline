@@ -73,7 +73,7 @@ locals {
     max_download_concurrency          = 20
     max_index_concurrency             = 10
     max_sample_concurrency            = 6
-    max_solr_concurrency              = 1
+    max_solr_concurrency              = 3
     spark_log_level                   = "INFO"
     spark_default_parallelism         = 60
     solr_zk_host                      = var.solr.zk_host

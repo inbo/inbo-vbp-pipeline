@@ -8,6 +8,7 @@ export interface SolrClientConfig {
   solrBiocacheActiveAlias: string;
   solrBiocacheNumberOfShards: number;
   solrBiocacheMaxShardsPerNode: number;
+  solrBiocacheAutoSoftCommitMaxTime?: string;
 }
 
 export class SolrClient implements IndexService {
@@ -67,13 +68,14 @@ export class SolrClient implements IndexService {
 
   async createIndex(id: string): Promise<Index> {
     // Create if not found
-    const response = await fetch(
-      `${this.config.solrBaseUrl}/admin/collections?action=CREATE&name=${id}&collection.configName=${this.config.solrBiocacheSchemaConfig}&numShards=${this.config.solrBiocacheNumberOfShards}&maxShardsPerNode=${this.config.solrBiocacheMaxShardsPerNode}&omitHeader=true`,
-    );
-    console.debug(
-      "Create index response: " +
-        `${this.config.solrBaseUrl}/admin/collections?action=CREATE&name=${id}&collection.configName=${this.config.solrBiocacheSchemaConfig}&numShards=${this.config.solrBiocacheNumberOfShards}&maxShardsPerNode=${this.config.solrBiocacheMaxShardsPerNode}&omitHeader=true`,
-    );
+    let createUrl = `${this.config.solrBaseUrl}/admin/collections?action=CREATE&name=${id}&collection.configName=${this.config.solrBiocacheSchemaConfig}&numShards=${this.config.solrBiocacheNumberOfShards}&maxShardsPerNode=${this.config.solrBiocacheMaxShardsPerNode}&omitHeader=true`;
+    if (this.config.solrBiocacheAutoSoftCommitMaxTime) {
+      // Core property read by the biocache solrconfig.xml; -1 disables soft
+      // commits, the pipeline commits explicitly once a data resource is loaded
+      createUrl += `&property.solr.autoSoftCommit.maxTime=${encodeURIComponent(this.config.solrBiocacheAutoSoftCommitMaxTime)}`;
+    }
+    const response = await fetch(createUrl);
+    console.debug("Create index response: " + createUrl);
     if (response.ok) {
       const data = await response.json();
       console.debug("Create collection data:", data);
