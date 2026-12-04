@@ -3,7 +3,7 @@ ARG BUILDPLATFORM=linux/amd64
 
 # What is built: one source of truth, used for the checkout AND the labels of the final image.
 # COMMIT must be a full commit SHA (checked after the checkout).
-ARG SOURCE=https://github.com/StefanVanDyck/pipelines.git
+ARG SOURCE=https://github.com/inbo/vbp-gbif-pipelines.git
 # Branch fix-image-load
 ARG COMMIT=a068507e9a4d9b4aebe2395f9438a100837151f4
 # pipelines-parent version at COMMIT (root pom.xml), used for the labels (checked in the builder)
