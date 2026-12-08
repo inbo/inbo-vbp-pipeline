@@ -80,18 +80,22 @@ resource "aws_s3_bucket_policy" "pipelines_tls" {
 }
 
 
+locals {
+  conservation_status_list_priority = var.aws_env == "dev" ? "dr85,dr86" : ""
+}
+
 resource "aws_s3_object" "emr_pipelines_config" {
   bucket  = aws_s3_bucket.pipelines.bucket
   key     = "config/la-pipelines.yaml"
-  content = replace(file("${path.module}/config/la-pipelines.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host)
-  etag    = md5(replace(file("${path.module}/config/la-pipelines.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host))
+  content = replace(replace(file("${path.module}/config/la-pipelines.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host), "$${CONSERVATION_STATUS_LIST_PRIORITY}", local.conservation_status_list_priority)
+  etag    = md5(replace(replace(file("${path.module}/config/la-pipelines.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host), "$${CONSERVATION_STATUS_LIST_PRIORITY}", local.conservation_status_list_priority))
 }
 
 resource "aws_s3_object" "batch_pipelines_config" {
   bucket  = aws_s3_bucket.pipelines.bucket
   key     = "config/la-pipelines-batch.yaml"
-  content = replace(file("${path.module}/config/la-pipelines-batch.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host)
-  etag    = md5(replace(file("${path.module}/config/la-pipelines-batch.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host))
+  content = replace(replace(file("${path.module}/config/la-pipelines-batch.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host), "$${CONSERVATION_STATUS_LIST_PRIORITY}", local.conservation_status_list_priority)
+  etag    = md5(replace(replace(file("${path.module}/config/la-pipelines-batch.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host), "$${CONSERVATION_STATUS_LIST_PRIORITY}", local.conservation_status_list_priority))
 }
 
 resource "aws_s3_object" "batch_pipelines_log_config" {

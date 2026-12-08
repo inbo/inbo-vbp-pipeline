@@ -149,6 +149,7 @@ speciesLists:
   speciesAggregatesPath: "{fsPath}/pipelines-species"
   maxDownloadAgeInMinutes: 1440
   includeConservationStatus: true
+  conservationStatusListPriority: "${CONSERVATION_STATUS_LIST_PRIORITY}"
   includeInvasiveStatus: true
   inputPath: "{fsPath}/pipelines-data"
 

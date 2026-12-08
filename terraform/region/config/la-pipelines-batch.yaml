@@ -194,6 +194,7 @@ speciesLists:
   speciesAggregatesPath: "s3://inbo-vbp-dev-pipelines/data/pipelines-species"
   maxDownloadAgeInMinutes: 1440
   includeConservationStatus: true
+  conservationStatusListPriority: "${CONSERVATION_STATUS_LIST_PRIORITY}"
   includeInvasiveStatus: true
   inputPath: "s3://inbo-vbp-dev-pipelines/data/pipelines-data"
 
