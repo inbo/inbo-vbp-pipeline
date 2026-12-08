@@ -81,31 +81,17 @@ resource "aws_s3_bucket_policy" "pipelines_tls" {
 
 
 locals {
-  # Species lists whose status is indexed into a multi-valued Solr field conservation_<field>,
-  # for every record of a listed taxon (see ConservationListConfig in vbp-gbif-pipelines).
-  # List ids differ per environment; keep the field names the same, the portal facets use them.
-  # yearColumn: only a taxon's statuses from its most recent year are kept.
-  conservation_lists = {
-    dev = [
-      { listId = "dr85", field = "redlist_flanders", yearColumn = "eventDate" },
-      { listId = "dr86", field = "redlist_flanders_recent", yearColumn = "eventDate" },
-      { listId = "dr71", field = "iucn" },
-    ]
-    prod = [
-      { listId = "dr552", field = "redlist_flanders", yearColumn = "eventDate" },
-      { listId = "dr606", field = "redlist_flanders_recent", yearColumn = "JaarPublicatie" },
-      { listId = "dr574", field = "iucn", yearColumn = "yearPublished" },
-    ]
-  }
+  # Drop unset optional attributes (yearColumn) so they are left out of the JSON instead of written as null
+  conservation_lists = [for l in var.conservation_lists : { for k, v in l : k => v if v != null }]
 
   # JSON is valid YAML, so the list goes in as a flow sequence
   emr_pipelines_config = replace(
     replace(file("${path.module}/config/la-pipelines.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host),
-    "$${CONSERVATION_LISTS}", jsonencode(lookup(local.conservation_lists, var.aws_env, []))
+    "$${CONSERVATION_LISTS}", jsonencode(local.conservation_lists)
   )
   batch_pipelines_config = replace(
     replace(file("${path.module}/config/la-pipelines-batch.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host),
-    "$${CONSERVATION_LISTS}", jsonencode(lookup(local.conservation_lists, var.aws_env, []))
+    "$${CONSERVATION_LISTS}", jsonencode(local.conservation_lists)
   )
 }
 

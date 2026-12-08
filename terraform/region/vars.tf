@@ -162,3 +162,16 @@ variable "bridge_header_value" {
   sensitive = true
 }
 
+
+# Species lists whose status is indexed into a multi-valued Solr field conservation_<field>,
+# for every record of a listed taxon (see ConservationListConfig in vbp-gbif-pipelines).
+# List ids differ per environment; keep the field names the same, the portal facets use them.
+# yearColumn: only a taxon's statuses from its most recent year are kept.
+variable "conservation_lists" {
+  type = list(object({
+    listId     = string
+    field      = string
+    yearColumn = optional(string)
+  }))
+  default = []
+}
