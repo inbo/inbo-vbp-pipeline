@@ -102,10 +102,6 @@ variable "oauth" {
   sensitive = true
 }
 
-# Header injected by the EventBridge connection on every outgoing HTTP request
-# to the portal, so the portal WAF can whitelist pipeline step-function
-# invocations (ChallengeBots rule). Both must be set together or left null.
-# Values come from the portal's bridge_header_key Secrets Manager secret.
 # Automatic GBIF update (see schedule.tf). Start with DISABLED and enable it in dev only after a manual test.
 variable "gbif_update_schedule_state" {
   type    = string
@@ -138,12 +134,22 @@ variable "gbif_update_provider_uid" {
   default = ""
 }
 
-# The Solr index the pipeline writes to. Must be set, for example to the active index name in dev.
-variable "gbif_update_solr_collection" {
-  type    = string
-  default = ""
+# The two Solr collections the weekly GBIF update alternates between. Each run writes to the one that
+# is not active and switches the active index to it at the end. One of them must be active already.
+variable "gbif_update_solr_collections" {
+  type    = list(string)
+  default = []
+
+  validation {
+    condition     = length(var.gbif_update_solr_collections) == 0 || (length(var.gbif_update_solr_collections) == 2 && length(distinct(var.gbif_update_solr_collections)) == 2)
+    error_message = "gbif_update_solr_collections must be empty or hold two different collection names."
+  }
 }
 
+# Header injected by the EventBridge connection on every outgoing HTTP request
+# to the portal, so the portal WAF can whitelist pipeline step-function
+# invocations (ChallengeBots rule). Both must be set together or left null.
+# Values come from the portal's bridge_header_key Secrets Manager secret.
 variable "bridge_header_name" {
   type      = string
   default   = null

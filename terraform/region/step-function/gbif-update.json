@@ -1,5 +1,5 @@
 {
-  "Comment": "Asks the collectory to sync the GBIF datasets that GBIF republished, waits for the sync, then runs the pipeline only for the datasets that were updated.",
+  "Comment": "Asks the collectory to sync the GBIF datasets that GBIF republished and waits for the sync. If any dataset was updated, it runs the pipeline for all data resources into the inactive collection of the solrCollections pair and switches the active index to it at the end. The pipeline skips what the target collection already has, so it only catches up that collection. A solrCollection in the input overrides the pair.",
   "QueryLanguage": "JSONata",
   "StartAt": "Get State-machine Config",
   "States": {
@@ -13,22 +13,23 @@
         "config": "{% $parse($states.result.Parameter.Value) %}"
       },
       "Output": "{% $states.context.Execution.Input %}",
-      "Next": "Check Solr Collection Given"
+      "Next": "Solr Target Configured?"
     },
-    "Check Solr Collection Given": {
+    "Solr Target Configured?": {
       "Type": "Choice",
+      "Comment": "Checked before the sync, so a wrong setup fails right away.",
       "Choices": [
         {
-          "Condition": "{% $exists($states.context.Execution.Input.solrCollection) and $states.context.Execution.Input.solrCollection != '' %}",
+          "Condition": "{% ($exists($states.context.Execution.Input.solrCollection) and $states.context.Execution.Input.solrCollection != '') or ($exists($states.context.Execution.Input.solrCollections) and $count($states.context.Execution.Input.solrCollections) = 2) %}",
           "Next": "Start GBIF Sync"
         }
       ],
-      "Default": "Missing Solr Collection"
+      "Default": "Missing Solr Collections"
     },
-    "Missing Solr Collection": {
+    "Missing Solr Collections": {
       "Type": "Fail",
-      "Error": "MissingSolrCollection",
-      "Cause": "The input must contain solrCollection: the Solr index the pipeline writes to."
+      "Error": "MissingSolrCollections",
+      "Cause": "The input must contain solrCollections: the two Solr collections the weekly run alternates between (or solrCollection for a manual run)."
     },
     "Start GBIF Sync": {
       "Type": "Task",
@@ -132,24 +133,97 @@
       "Choices": [
         {
           "Condition": "{% $count($updatedUids) > 0 %}",
-          "Next": "Start Pipeline for Updated Resources"
+          "Next": "Solr Collection Given?"
         }
       ],
       "Default": "Report Result"
     },
-    "Start Pipeline for Updated Resources": {
+    "Solr Collection Given?": {
+      "Type": "Choice",
+      "Comment": "A solrCollection in the input (for a manual run) wins over the alternating pair.",
+      "Choices": [
+        {
+          "Condition": "{% $exists($states.context.Execution.Input.solrCollection) and $states.context.Execution.Input.solrCollection != '' %}",
+          "Assign": {
+            "solrCollection": "{% $states.context.Execution.Input.solrCollection %}"
+          },
+          "Next": "Start Pipeline"
+        }
+      ],
+      "Default": "Get Active Solr Collection"
+    },
+    "Get Active Solr Collection": {
+      "Type": "Task",
+      "Comment": "Asks the index-management lambda which collection the active Solr alias points to.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "{% $config.lambda_biocache_index_management_arn %}",
+        "Payload": {
+          "httpMethod": "POST",
+          "version": "2",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "isBase64Encoded": false,
+          "rawQueryString": "",
+          "rawPath": "/",
+          "routeKey": "/",
+          "originatesFromStepFunction": true,
+          "body": "{% $string({'query': 'query ActiveIndex { activeIndex { id } }'}) %}"
+        }
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Assign": {
+        "activeSolrCollection": "{% ($id := $parse($states.result.Payload.body).data.activeIndex.id; $exists($id) ? $id : '') %}"
+      },
+      "Output": "{% $states.context.Execution.Input %}",
+      "Next": "Pick Inactive Solr Collection"
+    },
+    "Pick Inactive Solr Collection": {
+      "Type": "Choice",
+      "Comment": "The pipeline writes to the collection of the pair that is not active, then makes it active.",
+      "Choices": [
+        {
+          "Condition": "{% $activeSolrCollection in $states.context.Execution.Input.solrCollections %}",
+          "Assign": {
+            "solrCollection": "{% $filter($states.context.Execution.Input.solrCollections, function($c) { $c != $activeSolrCollection })[0] %}"
+          },
+          "Next": "Start Pipeline"
+        }
+      ],
+      "Default": "Active Solr Collection Not In Pair"
+    },
+    "Active Solr Collection Not In Pair": {
+      "Type": "Fail",
+      "Error": "ActiveSolrCollectionNotInPair",
+      "Cause": "{% 'The active Solr collection (' & ($activeSolrCollection = '' ? 'none' : $activeSolrCollection) & ') is not one of solrCollections: ' & $join($states.context.Execution.Input.solrCollections, ', ') %}"
+    },
+    "Start Pipeline": {
       "Type": "Task",
       "Resource": "arn:aws:states:::states:startExecution.sync:2",
       "Arguments": {
         "StateMachineArn": "{% $config.state_machine_pipeline_arn %}",
         "Input": {
-          "dataResources": "{% $updatedUids %}",
-          "solrCollection": "{% $states.context.Execution.Input.solrCollection %}",
+          "dataResources": "all",
+          "solrCollection": "{% $solrCollection %}",
           "forceDownload": false,
           "forceIndex": false,
           "forceSample": false,
           "forceSolr": false,
-          "switchIndex": false
+          "switchIndex": true
         }
       },
       "Catch": [
