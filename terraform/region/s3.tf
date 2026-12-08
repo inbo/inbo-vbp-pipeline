@@ -80,18 +80,47 @@ resource "aws_s3_bucket_policy" "pipelines_tls" {
 }
 
 
+locals {
+  # Species lists whose status is indexed into a multi-valued Solr field conservation_<field>,
+  # for every record of a listed taxon (see ConservationListConfig in vbp-gbif-pipelines).
+  # List ids differ per environment; keep the field names the same, the portal facets use them.
+  # yearColumn: only a taxon's statuses from its most recent year are kept.
+  conservation_lists = {
+    dev = [
+      { listId = "dr85", field = "redlist_flanders", yearColumn = "eventDate" },
+      { listId = "dr86", field = "redlist_flanders_recent", yearColumn = "eventDate" },
+      { listId = "dr71", field = "iucn" },
+    ]
+    prod = [
+      { listId = "dr552", field = "redlist_flanders", yearColumn = "eventDate" },
+      { listId = "dr606", field = "redlist_flanders_recent", yearColumn = "JaarPublicatie" },
+      { listId = "dr574", field = "iucn", yearColumn = "yearPublished" },
+    ]
+  }
+
+  # JSON is valid YAML, so the list goes in as a flow sequence
+  emr_pipelines_config = replace(
+    replace(file("${path.module}/config/la-pipelines.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host),
+    "$${CONSERVATION_LISTS}", jsonencode(lookup(local.conservation_lists, var.aws_env, []))
+  )
+  batch_pipelines_config = replace(
+    replace(file("${path.module}/config/la-pipelines-batch.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host),
+    "$${CONSERVATION_LISTS}", jsonencode(lookup(local.conservation_lists, var.aws_env, []))
+  )
+}
+
 resource "aws_s3_object" "emr_pipelines_config" {
   bucket  = aws_s3_bucket.pipelines.bucket
   key     = "config/la-pipelines.yaml"
-  content = replace(file("${path.module}/config/la-pipelines.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host)
-  etag    = md5(replace(file("${path.module}/config/la-pipelines.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host))
+  content = local.emr_pipelines_config
+  etag    = md5(local.emr_pipelines_config)
 }
 
 resource "aws_s3_object" "batch_pipelines_config" {
   bucket  = aws_s3_bucket.pipelines.bucket
   key     = "config/la-pipelines-batch.yaml"
-  content = replace(file("${path.module}/config/la-pipelines-batch.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host)
-  etag    = md5(replace(file("${path.module}/config/la-pipelines-batch.yaml"), "$${SOLR_ZK_HOST}", var.solr.zk_host))
+  content = local.batch_pipelines_config
+  etag    = md5(local.batch_pipelines_config)
 }
 
 resource "aws_s3_object" "batch_pipelines_log_config" {

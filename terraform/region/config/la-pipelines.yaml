@@ -37,6 +37,8 @@ speciesListService:
   retryConfig:
     maxAttempts: 5
     initialIntervalMillis: 1000
+# Species lists indexed into conservation_<field> Solr fields, per environment: see s3.tf
+conservationLists: ${CONSERVATION_LISTS}
 samplingService:
   wsUrl: http://spatial-service.vbp.internal:8080/spatial-service/
   timeoutSec: 10
