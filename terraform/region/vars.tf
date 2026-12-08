@@ -102,6 +102,50 @@ variable "oauth" {
   sensitive = true
 }
 
+# Automatic GBIF update (see schedule.tf). Start with DISABLED and enable it in dev only after a manual test.
+variable "gbif_update_schedule_state" {
+  type    = string
+  default = "DISABLED"
+
+  validation {
+    condition     = contains(["ENABLED", "DISABLED"], var.gbif_update_schedule_state)
+    error_message = "gbif_update_schedule_state must be ENABLED or DISABLED."
+  }
+}
+
+variable "gbif_update_schedule_expression" {
+  type    = string
+  default = "cron(0 2 ? * SAT *)"
+}
+
+variable "gbif_update_schedule_timezone" {
+  type    = string
+  default = "Europe/Brussels"
+}
+
+# Which GBIF datasets the scheduled run checks: "all", "orphans", or "provider" (with providerUid).
+variable "gbif_update_scope" {
+  type    = string
+  default = "all"
+}
+
+variable "gbif_update_provider_uid" {
+  type    = string
+  default = ""
+}
+
+# The two Solr collections the weekly GBIF update alternates between. Each run writes to the one that
+# is not active and switches the active index to it at the end. One of them must be active already.
+variable "gbif_update_solr_collections" {
+  type    = list(string)
+  default = []
+
+  validation {
+    condition     = length(var.gbif_update_solr_collections) == 0 || (length(var.gbif_update_solr_collections) == 2 && length(distinct(var.gbif_update_solr_collections)) == 2)
+    error_message = "gbif_update_solr_collections must be empty or hold two different collection names."
+  }
+}
+
 # Header injected by the EventBridge connection on every outgoing HTTP request
 # to the portal, so the portal WAF can whitelist pipeline step-function
 # invocations (ChallengeBots rule). Both must be set together or left null.

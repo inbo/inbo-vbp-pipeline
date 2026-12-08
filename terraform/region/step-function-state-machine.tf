@@ -66,6 +66,7 @@ locals {
     state_machine_index_arn           = aws_sfn_state_machine.index.arn
     state_machine_sample_arn          = aws_sfn_state_machine.sample.arn
     state_machine_solr_arn            = aws_sfn_state_machine.solr.arn
+    state_machine_pipeline_arn        = aws_sfn_state_machine.pipeline.arn
     concurrency_lock_check_interval_s = 10
     concurrency_lock_timeout_ms       = 24 * 3600 * 1000
     emr_step_concurrency_limit        = 12
@@ -244,6 +245,27 @@ resource "aws_sfn_state_machine" "cleanup_emr_cluster" {
   role_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.resource_prefix}pipeline-step-function"
 
   definition = replace(file("${path.module}/step-function/cleanup-emr-cluster.json"), "${var.resource_prefix}dev-pipelines", "${var.resource_prefix}${var.aws_env}-pipelines")
+
+  logging_configuration {
+    log_destination        = "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${var.states_log_group_name}:*"
+    include_execution_data = true
+    level                  = var.aws_env == "dev" ? "ALL" : "ERROR"
+  }
+
+  tracing_configuration {
+    enabled = true
+  }
+}
+
+# Asks the collectory to sync changed GBIF datasets and then runs the pipeline for the updated ones.
+# Started by the weekly schedule in schedule.tf, or by hand from the AWS console.
+resource "aws_sfn_state_machine" "gbif_update" {
+  name     = "${var.resource_prefix}gbif-update"
+  role_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.resource_prefix}pipeline-step-function"
+
+  definition = templatefile("${path.module}/step-function/gbif-update.json", {
+    config_parameter_name = aws_ssm_parameter.statemachine_pipelines_config.name
+  })
 
   logging_configuration {
     log_destination        = "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${var.states_log_group_name}:*"
