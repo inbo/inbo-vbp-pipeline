@@ -57,6 +57,32 @@ data "aws_iam_policy_document" "pipeline" {
     effect = "Allow"
 
     actions = [
+      "states:InvokeHTTPEndpoint"
+    ]
+    resources = [
+      "arn:aws:states:${var.aws_region}:${data.aws_caller_identity.current.account_id}:stateMachine:${var.resource_prefix}gbif-update"
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "states:HTTPMethod"
+      values   = ["GET", "POST"]
+    }
+
+    condition {
+      test     = "StringLike"
+      variable = "states:HTTPEndpoint"
+      values = [
+        "https://${var.base_domain}/collectory/ws/gbif/sync",
+        "https://${var.base_domain}/collectory/ws/gbif/syncStatus*"
+      ]
+    }
+  }
+
+  statement {
+    effect = "Allow"
+
+    actions = [
       "events:RetrieveConnectionCredentials"
     ]
 

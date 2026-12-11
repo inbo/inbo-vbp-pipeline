@@ -42,8 +42,8 @@
         },
         "RequestBody": {
           "scope": "{% $states.context.Execution.Input.scope %}",
-          "uids": "{% $states.context.Execution.Input.uids %}",
-          "providerUid": "{% $states.context.Execution.Input.providerUid %}"
+          "uids": "{% $exists($states.context.Execution.Input.uids) ? $states.context.Execution.Input.uids : null %}",
+          "providerUid": "{% $exists($states.context.Execution.Input.providerUid) ? $states.context.Execution.Input.providerUid : null %}"
         }
       },
       "Assign": {
