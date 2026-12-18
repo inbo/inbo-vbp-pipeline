@@ -13,6 +13,8 @@ variable "DOCKER_REPO" {
 target "pipelines" {
   context = "./pipelines"
   cache-from = ["${DOCKER_REPO}/inbo-vbp-pipelines:${CACHE_TAG}"]
+  # Always re-run the OS package upgrade instead of reusing a cached layer with outdated packages
+  no-cache-filter = ["os-base"]
   tags = ["${DOCKER_REPO}/inbo-vbp-pipelines:${TAG}"]
 }
 
