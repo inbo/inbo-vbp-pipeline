@@ -54,6 +54,25 @@ RUN --mount=type=cache,target=/root/.m2/repository \
   -Dproject.build.outputTimestamp=${SOURCE_DATE_EPOCH} \
   -T 10 -U
 
+# --- runtime files ----------------------------------------------------------
+# Only copy what the batch jobs need at runtime into the final image, instead
+# of the whole source/build tree (other modules' target/ dirs, the
+# pipelines-validator-ws Spring Boot jar, the migration/bitmap jars and
+# build-repo/ only add vulnerable libraries to the image).
+# `la-pipelines` runs in non-PROD mode from /app/livingatlas/scripts and needs:
+# - scripts/ (la-pipelines, sourced logging_lib.sh)
+# - ../pom.xml (the version is read from it to find the jar)
+# - ../configs/ (default --config when none is given, e.g. sample/solr jobs)
+# - ../pipelines/src/main/resources/logback.xml (existence is checked)
+# - ../pipelines/target/pipelines-<version>-shaded.jar (also copied out of the
+#   image by the terraform jar.tf for EMR)
+FROM builder AS runtime-files
+ARG APP_VERSION
+RUN mkdir -p /dist/livingatlas/pipelines/target /dist/livingatlas/pipelines/src/main/resources \
+  && cp -a /app/livingatlas/scripts /app/livingatlas/configs /app/livingatlas/pom.xml /dist/livingatlas/ \
+  && cp -a /app/livingatlas/pipelines/src/main/resources/logback.xml /dist/livingatlas/pipelines/src/main/resources/ \
+  && cp -a /app/livingatlas/pipelines/target/pipelines-${APP_VERSION}-shaded.jar /dist/livingatlas/pipelines/target/
+
 # --- docopts builder --------------------------------------------------------
 # Upstream docopts v0.6.4 releases are inconsistent across architectures:
 # the `docopts_linux_arm` asset is a 32-bit ARM EABI5 binary, not aarch64,
@@ -65,7 +84,7 @@ RUN --mount=type=cache,target=/root/.m2/repository \
 # We pin this stage to $BUILDPLATFORM and cross-compile via GOARCH so we
 # never run the Go toolchain under qemu emulation (which crashes with
 # SIGSEGV in the Go runtime).
-FROM --platform=$BUILDPLATFORM golang:1.22-alpine AS docopts-builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS docopts-builder
 ARG TARGETOS
 ARG TARGETARCH
 RUN apk add --no-cache git ca-certificates
@@ -78,17 +97,24 @@ RUN git clone --depth 1 --branch v0.6.4-with-no-mangle-double-dash \
   go build -ldflags='-s -w' -o /out/docopts docopts.go
 # ---------------------------------------------------------------------------
 
-FROM amazoncorretto:17
+FROM amazoncorretto:17 AS os-base
 
+# Amazon Linux 2023 repositories are locked to the release of the base image,
+# so a plain `dnf upgrade` misses fixes published after that release:
+# --releasever=latest upgrades to the latest release.
+# This stage is never taken from the cache (no-cache-filter in docker-bake.hcl),
+# otherwise the cached layer keeps the packages of the first build.
 #trivy:ignore:DS-0015
 RUN --mount=type=cache,target=/var/cache/yum,sharing=locked \
-  yum update -y && \
-  yum install -y \
+  dnf upgrade -y --releasever=latest && \
+  dnf install -y \
   nano \
   file \
   unzip \
   which \
   shadow-utils
+
+FROM os-base
 
 RUN mkdir /data && chown 1000:1000 /data
 VOLUME /data
@@ -97,18 +123,23 @@ VOLUME /tmp
 
 ARG TARGETARCH
 
-RUN curl -o /usr/bin/yq -LJO https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_$TARGETARCH \
-  && chmod +x /usr/bin/yq
+ARG YQ_VERSION=v4.55.1
+RUN curl -fsSL -o /usr/bin/yq https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_$TARGETARCH \
+  && chmod +x /usr/bin/yq \
+  && yq -V
 
 # docopts: built from source in the `docopts-builder` stage above for the
 # current $TARGETPLATFORM (see comment there for the reason).
 COPY --from=docopts-builder /out/docopts /usr/bin/docopts
 RUN chmod +x /usr/bin/docopts && file /usr/bin/docopts
 
-RUN if [ $TARGETARCH = "amd64" ] ; then curl https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o "awscliv2.zip" ; fi
-RUN if [ $TARGETARCH = "arm64" ] ; then curl https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip -o "awscliv2.zip" ; fi
-RUN unzip -q awscliv2.zip && \
-  ./aws/install
+RUN case "$TARGETARCH" in amd64) AWS_ARCH=x86_64 ;; arm64) AWS_ARCH=aarch64 ;; *) echo "Unsupported arch $TARGETARCH" >&2; exit 1 ;; esac \
+  && cd /tmp \
+  && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" -o awscliv2.zip \
+  && unzip -q awscliv2.zip \
+  && ./aws/install \
+  && rm -rf awscliv2.zip aws \
+  && aws --version
 
 # Create the user
 RUN groupadd --gid 1000 app \
@@ -123,7 +154,7 @@ LABEL org.opencontainers.image.source=${SOURCE}
 LABEL org.opencontainers.image.revision=${COMMIT}
 LABEL org.opencontainers.image.version=${APP_VERSION}
 
-COPY --from=builder --chown=1000:1000 /app /app
+COPY --from=runtime-files --chown=1000:1000 /dist /app
 
 WORKDIR /app/livingatlas/scripts
 
