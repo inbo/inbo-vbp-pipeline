@@ -63,14 +63,15 @@ RUN --mount=type=cache,target=/root/.m2/repository \
 # - scripts/ (la-pipelines, sourced logging_lib.sh)
 # - ../pom.xml (the version is read from it to find the jar)
 # - ../configs/ (default --config when none is given, e.g. sample/solr jobs)
-# - ../pipelines/src/main/resources/logback.xml (existence is checked)
+# - ../pipelines/src/main/resources/logback.xml (existence is checked) and
+#   log4j.properties (kept for scripts that point LOG_CONFIG at it)
 # - ../pipelines/target/pipelines-<version>-shaded.jar (also copied out of the
 #   image by the terraform jar.tf for EMR)
 FROM builder AS runtime-files
 ARG APP_VERSION
 RUN mkdir -p /dist/livingatlas/pipelines/target /dist/livingatlas/pipelines/src/main/resources \
   && cp -a /app/livingatlas/scripts /app/livingatlas/configs /app/livingatlas/pom.xml /dist/livingatlas/ \
-  && cp -a /app/livingatlas/pipelines/src/main/resources/logback.xml /dist/livingatlas/pipelines/src/main/resources/ \
+  && cp -a /app/livingatlas/pipelines/src/main/resources/logback.xml /app/livingatlas/pipelines/src/main/resources/log4j.properties /dist/livingatlas/pipelines/src/main/resources/ \
   && cp -a /app/livingatlas/pipelines/target/pipelines-${APP_VERSION}-shaded.jar /dist/livingatlas/pipelines/target/
 
 # --- docopts builder --------------------------------------------------------
@@ -126,7 +127,7 @@ ARG TARGETARCH
 ARG YQ_VERSION=v4.55.1
 RUN curl -fsSL -o /usr/bin/yq https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_$TARGETARCH \
   && chmod +x /usr/bin/yq \
-  && yq -V
+  && file /usr/bin/yq
 
 # docopts: built from source in the `docopts-builder` stage above for the
 # current $TARGETPLATFORM (see comment there for the reason).
@@ -138,8 +139,7 @@ RUN case "$TARGETARCH" in amd64) AWS_ARCH=x86_64 ;; arm64) AWS_ARCH=aarch64 ;; *
   && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" -o awscliv2.zip \
   && unzip -q awscliv2.zip \
   && ./aws/install \
-  && rm -rf awscliv2.zip aws \
-  && aws --version
+  && rm -rf awscliv2.zip aws
 
 # Create the user
 RUN groupadd --gid 1000 app \
