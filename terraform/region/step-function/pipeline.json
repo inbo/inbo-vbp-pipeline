@@ -64,10 +64,19 @@
           }
         },
         {
-          "StartAt": "Get Species Lists to Index",
+          "StartAt": "Start at First Species Lists Page",
           "States": {
+            "Start at First Species Lists Page": {
+              "Type": "Pass",
+              "Assign": {
+                "speciesListsPage": 1,
+                "fetchedSpeciesLists": {}
+              },
+              "Next": "Get Species Lists to Index"
+            },
             "Get Species Lists to Index": {
               "Type": "Task",
+              "Comment": "Fetched in small pages: the lists contain large WKT polygons and a single HTTP response is limited to 256 KiB",
               "Resource": "arn:aws:states:::http:invoke",
               "Arguments": {
                 "ApiEndpoint": "{% $config.species_list_base_url & '/v2/speciesList' %}",
@@ -77,7 +86,10 @@
                 },
                 "QueryParameters": {
                   "isAuthoritative": "true",
-                  "pageSize": 1000
+                  "pageSize": 10,
+                  "page": "{% $speciesListsPage %}",
+                  "sort": "dataResourceUid",
+                  "order": "asc"
                 }
               },
               "Retry": [
@@ -89,7 +101,29 @@
                   "JitterStrategy": "FULL"
                 }
               ],
-              "End": true
+              "Assign": {
+                "fetchedSpeciesLists": "{% $merge([$fetchedSpeciesLists, $states.result.ResponseBody.lists{`dataResourceUid`: $fromMillis(lastUpdated, '[Y0001]-[M01]-[D01]T[H01]:[m01]:[s01]Z')}]) %}",
+                "speciesListsPage": "{% $speciesListsPage + 1 %}"
+              },
+              "Output": {
+                "hasMorePages": "{% $speciesListsPage * 10 < $states.result.ResponseBody.listCount %}"
+              },
+              "Next": "More Species Lists?"
+            },
+            "More Species Lists?": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Next": "Get Species Lists to Index",
+                  "Condition": "{% $states.input.hasMorePages %}"
+                }
+              ],
+              "Default": "Return Species Lists"
+            },
+            "Return Species Lists": {
+              "Type": "Pass",
+              "End": true,
+              "Output": "{% $fetchedSpeciesLists %}"
             }
           }
         },
@@ -115,15 +149,17 @@
                   "JitterStrategy": "FULL"
                 }
               ],
-              "End": true
+              "End": true,
+              "Comment": "Only output what is needed: the combined output of all Parallel branches is limited to 256 KiB",
+              "Output": "{% $states.result.ResponseBody.id %}"
             }
           }
         }
       ],
       "Assign": {
         "dataResources": "{% $sort($states.result[0]) %}",
-        "speciesLists": "{% $states.result[1].ResponseBody.lists{`dataResourceUid`: $fromMillis(lastUpdated, '[Y0001]-[M01]-[D01]T[H01]:[m01]:[s01]Z')} %}",
-        "spatialFields": "{% $states.result[2].ResponseBody.id%}"
+        "speciesLists": "{% $states.result[1] %}",
+        "spatialFields": "{% $states.result[2] %}"
       }
     },
     "Process Data Resources": {
