@@ -82,10 +82,11 @@ locals {
     # 4 x 12288 MB fits the 54272 MB YARN has on an r8g.2xlarge worker.
     executor_unit_memory_gb          = 10
     executor_unit_memory_overhead_gb = 2
-    # Interpret, validate, UUID and index get one unit per started GB of archive (FileSize), up to a
-    # whole worker. Executors keep 2 cores, so a bigger executor means more heap per task, which is
-    # what large datasets need.
-    bytes_per_executor_unit = 1000000000
+    # Interpret, validate, UUID and index get one unit per started 500 MB of archive (FileSize), up to
+    # a whole worker. Executors keep 2 cores, so a bigger executor means more heap per task, which is
+    # what large datasets need. The archive is compressed: dr95 is 1.45 GB but holds 7.8 GB of verbatim
+    # records, and needs 3 units.
+    bytes_per_executor_unit = 500000000
     max_executor_units      = 4
   })
 }
