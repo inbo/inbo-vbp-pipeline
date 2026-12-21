@@ -33,6 +33,25 @@ resource "aws_s3_bucket_lifecycle_configuration" "pipelines" {
       days_after_initiation = 2
     }
   }
+
+  # Spark event logs used to die with the EMR cluster; on S3 they would pile up.
+  # Only objects larger than 0 bytes expire, so the empty logs/spark-events/
+  # marker (aws_s3_object.spark_event_logs_dir) stays and Spark can still start.
+  rule {
+    id     = "Expire Spark event logs after 30 days"
+    status = "Enabled"
+
+    filter {
+      and {
+        prefix                   = "logs/spark-events/"
+        object_size_greater_than = 0
+      }
+    }
+
+    expiration {
+      days = 30
+    }
+  }
 }
 
 resource "aws_s3_bucket_public_access_block" "biodiversiteitsportaal_downloads" {
@@ -179,3 +198,13 @@ EOF
   }
 }
 
+
+# Spark writes its event logs here (spark.eventLog.dir on the EMR cluster), not
+# to HDFS: core nodes come and go with managed scaling, and a Spark app fails at
+# start-up when HDFS has no datanode that takes writes. Spark also refuses to
+# start when the log directory is missing, so this marker makes the prefix exist.
+resource "aws_s3_object" "spark_event_logs_dir" {
+  bucket  = aws_s3_bucket.pipelines.bucket
+  key     = "logs/spark-events/"
+  content = ""
+}

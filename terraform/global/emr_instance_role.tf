@@ -112,6 +112,20 @@ data "aws_iam_policy_document" "iam_emr_instance_profile_policy" {
     resources = ["arn:aws:s3:::${var.resource_prefix}${var.aws_env}-pipelines/logs/*"]
   }
 
+  // Spark event logs: when an app stops, Spark renames its `.inprogress` log,
+  // which on S3 is a copy followed by a delete.
+  statement {
+    effect = "Allow"
+
+    actions = [
+      "s3:DeleteObject",
+      "s3:AbortMultipartUpload",
+    ]
+
+    #tfsec:ignore:aws-iam-no-policy-wildcards
+    resources = ["arn:aws:s3:::${var.resource_prefix}${var.aws_env}-pipelines/logs/spark-events/*"]
+  }
+
   // SSE-KMS on the pipelines bucket: writers need data-key rights on the bucket key.
   statement {
     effect = "Allow"

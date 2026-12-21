@@ -159,6 +159,8 @@
             "Classification": "spark-defaults",
             "Properties": {
               "spark.eventLog.overwrite": "true",
+              "spark.eventLog.dir": "{% 's3://' & $config.s3_bucket_name_pipeline & '/logs/spark-events/' %}",
+              "spark.history.fs.logDirectory": "{% 's3://' & $config.s3_bucket_name_pipeline & '/logs/spark-events/' %}",
               "spark.default.parallelism": "{% $string($config.spark_default_parallelism) %}",
               "spark.sql.shuffle.partitions": "{% $string($config.spark_default_parallelism * 2) %}",
               "spark.local.dir": "/mnt/spark,/mnt1/spark",

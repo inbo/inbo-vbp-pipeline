@@ -135,4 +135,26 @@ resource "aws_batch_job_definition" "la_pipelines" {
   })
 
   propagate_tags = true
+
+  # The pipelines queue prefers FARGATE_SPOT. Retry a job when its Spot task is
+  # reclaimed, and fail fast on anything else. A rule must match every other
+  # outcome: when no evaluate_on_exit rule matches, Batch retries the job.
+  retry_strategy {
+    attempts = 3
+
+    evaluate_on_exit {
+      on_status_reason = "Your Spot Task was interrupted*"
+      action           = "RETRY"
+    }
+
+    evaluate_on_exit {
+      on_status_reason = "*"
+      action           = "EXIT"
+    }
+
+    evaluate_on_exit {
+      on_exit_code = "*"
+      action       = "EXIT"
+    }
+  }
 }
